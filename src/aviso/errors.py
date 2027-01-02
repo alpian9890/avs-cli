@@ -13,6 +13,10 @@ class AuthenticationRequired(AvsError):
     exit_code = 3
 
 
+class SessionExpired(AuthenticationRequired):
+    """A missing/expired session that may be renewed before starting a task."""
+
+
 class VerificationRequired(AvsError):
     exit_code = 4
 

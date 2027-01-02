@@ -98,6 +98,11 @@ class Progress:
         self.clear()
         print(f"Warning: {message}", file=self.stream)
 
+    def notice(self, message: str) -> None:
+        if not self.quiet and not self.json_mode:
+            self.clear()
+            print(message, file=self.stream, flush=True)
+
     def close(self) -> None:
         self.stop.set()
         if self.thread:

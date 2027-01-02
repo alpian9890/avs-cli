@@ -6,12 +6,13 @@ import threading
 from contextlib import redirect_stderr, redirect_stdout
 from decimal import Decimal
 from unittest import mock
+from urllib.parse import urlsplit
 
-from helpers import TemporaryUser, cookie_jar
-from task_fixtures import EMPTY_SURF, EMPTY_YOUTUBE, ProtocolClient, SURF_LIST, YOUTUBE_LIST, start_body
+from helpers import LOGIN, TemporaryUser, cookie_jar
+from task_fixtures import EMPTY_SURF, EMPTY_YOUTUBE, ProtocolClient, SURF_LIST, YOUTUBE_LIST, duration_notice, start_body
 from aviso.cli.main import main
 from aviso.errors import AuthenticationRequired, AvsError, ConfigError, NetworkError, UnexpectedResponse
-from aviso.parsers.tasks import candidates, lease
+from aviso.parsers.tasks import candidates, lease, reward_amount
 from aviso.services.task_runner import TaskRunner
 from aviso.services.task_visit import VisitResult
 from aviso.stores.session import SessionStore
@@ -111,6 +112,65 @@ class TaskTests(TemporaryUser):
         self.assertEqual(result["server_reported_reward_rub"], "0.017")
         self.assertEqual(client.calls[-1][1]["data"]["func"], "confirm-serf")
 
+    def test_youtube_240_second_task_follows_duration_notice_then_full_timer(self):
+        runner, client, visitor, clock, stop = self.setup_runner("youtube_views")
+        client.listings = [YOUTUBE_LIST.replace('id="ads_timer_41" value="1"', 'id="ads_timer_41" value="240"')]
+        client.start_duration, client.duration_notice = 240, True
+        result = runner.run("youtube_views", max_tasks=1)
+        self.assertEqual(result["confirmed"], 1)
+        self.assertGreaterEqual(client.confirm_times[0], 244 - 1e-9)
+        self.assertEqual(sum("btn_confirm_redirect=1" in path for path, _ in client.calls), 1)
+        self.assertEqual([resource for _, resource in visitor.calls], [True, False])
+        self.assertEqual(client.calls[-1][1]["data"]["timer"], 240)
+        self.assertGreaterEqual(read_json(runner.journal.path)["timer_elapsed_seconds"], 240 - 1e-9)
+
+    def test_task_display_waits_for_validated_start_metadata(self):
+        runner, client, *_ = self.setup_runner("youtube_views")
+        displayed_states = []
+        original = runner.ui.event
+        def observe(event):
+            if event["event"] == "task":
+                displayed_states.append(read_json(runner.journal.path)["state"])
+            original(event)
+        runner.ui.event = observe
+        runner.run("youtube_views", max_tasks=1)
+        self.assertEqual(displayed_states, ["started"])
+
+    def test_duration_notice_links_are_bound_to_task_tab_origin_and_action(self):
+        from aviso.client import Response
+        for following in (
+                'https://outside.invalid/go/create-task-view.php?id=41&amp;tabId={tab}&amp;btn_confirm_redirect=1',
+                '/go/create-task-view.php?id=42&amp;tabId={tab}&amp;btn_confirm_redirect=1',
+                '/go/create-task-view.php?id=41&amp;tabId=other&amp;btn_confirm_redirect=1',
+                '/go/create-task-view.php?id=41&amp;tabId={tab}&amp;btn_confirm_redirect=0'):
+            with self.subTest(following=following):
+                runner, client, *_ = self.setup_runner("youtube_views")
+                request = client.request
+                def changed_notice(path, **kwargs):
+                    if urlsplit(path).path.startswith('/go/') and any(c.name == "show_instruction_view" for c in client.jar):
+                        return Response(200, duration_notice(client.tab, following=following.format(tab=client.tab)).encode(), client.origin + path)
+                    return request(path, **kwargs)
+                client.request = changed_notice
+                with self.assertRaises(UnexpectedResponse):
+                    runner.run("youtube_views", max_tasks=1, discard_pending=True)
+                self.assertFalse(client.confirm_times)
+                self.assertFalse(any("btn_confirm_redirect" in path for path, _ in client.calls))
+
+    def test_repeated_duration_notice_is_not_followed_in_a_loop(self):
+        from aviso.client import Response
+        runner, client, *_ = self.setup_runner("youtube_views")
+        request = client.request
+        def repeated_notice(path, **kwargs):
+            result = request(path, **kwargs)
+            if urlsplit(path).path.startswith('/go/') and any(c.name == "show_instruction_view" for c in client.jar):
+                result = Response(200, duration_notice(client.tab).encode(), client.origin + path)
+            return result
+        client.request = repeated_notice
+        with self.assertRaises(UnexpectedResponse):
+            runner.run("youtube_views", max_tasks=1)
+        self.assertEqual(sum("btn_confirm_redirect=1" in path for path, _ in client.calls), 1)
+        self.assertFalse(client.confirm_times)
+
     def test_never_shortens_page_timer_when_start_duration_differs(self):
         runner, client, visitor, clock, stop = self.setup_runner("surfing")
         client.start_duration = 1
@@ -181,6 +241,23 @@ class TaskTests(TemporaryUser):
         for value in ("fixture-sensitive-hash", "fixture-secret-cookie", "fixture-sensitive-email", "private-code", "\x1b"):
             self.assertNotIn(value, text)
 
+    def test_ui_preference_does_not_mask_reward_digits(self):
+        import http.cookiejar
+        jar = cookie_jar()
+        jar.set_cookie(http.cookiejar.Cookie(0, "show_instruction_view", "1", None, False,
+            "aviso.bz", False, False, "/", True, True, None, True, None, None, {}, False))
+        message = "На ваш счет начислено <b>0.194</b> руб."
+        self.assertEqual(Messages(jar).text(message), "На ваш счет начислено 0.194 руб.")
+
+    def test_reward_parsing_is_independent_of_secret_masking_and_excludes_scripts(self):
+        runner, client, *_ = self.setup_runner("youtube_views")
+        runner.messages.add("0.022")
+        result = runner.run("youtube_views", max_tasks=1)
+        self.assertEqual(result["server_reported_reward_rub"], "0.022")
+        self.assertIn("[redacted]", read_json(runner.journal.path)["message"])
+        self.assertIsNone(reward_amount('<script>На ваш счет начислено 999 руб.</script>'))
+        self.assertIsNone(reward_amount('На ваш счет начислено -10 руб.'))
+
     def test_session_change_during_wait_stops_before_confirmation(self):
         runner, client, visitor, clock, stop = self.setup_runner("surfing")
         changed = []
@@ -195,6 +272,58 @@ class TaskTests(TemporaryUser):
         with self.assertRaises(AuthenticationRequired):
             runner.run("surfing", max_tasks=1)
         self.assertFalse(client.confirm_times)
+        self.assertEqual(read_json(runner.journal.path)["state"], "outcome_unknown")
+
+    def test_expired_listing_relogs_before_start_and_refreshes_session_binding(self):
+        runner, client, visitor, clock, stop = self.setup_runner("youtube_views")
+        client.listings = [EMPTY_YOUTUBE, LOGIN,
+                           YOUTUBE_LIST.replace("fixture-session-binding", "fixture-renewed-binding")]
+        def renew(_email, _password, **kwargs):
+            SessionStore(self.paths).save(cookie_jar("fixture-renewed-session"), {
+                "id": 1234567, "auth_user_agent": self.settings.user_agent})
+            return {"verification_required": False}
+        with mock.patch.dict(os.environ, {"AVISO_EMAIL": "fixture@example.invalid",
+                                         "AVISO_PASSWORD": "fixture-password"}, clear=True), \
+                mock.patch("aviso.services.session.AuthService") as service:
+            service.return_value.start.side_effect = renew
+            result = runner.run("youtube_views", max_tasks=1)
+        self.assertEqual(result["confirmed"], 1)
+        self.assertEqual(result["empty_polls"], 1)
+        service.return_value.start.assert_called_once_with("fixture@example.invalid", "fixture-password",
+            persist_credentials=False, expected_account_id=1234567)
+        self.assertEqual(client.calls[-1][1]["data"]["sid"], "fixture-renewed-binding")
+        self.assertGreaterEqual(client.confirm_times[0], 25 - 1e-9)
+
+    def test_pending_journal_blocks_automatic_login_before_any_request(self):
+        runner, client, *_ = self.setup_runner("youtube_views")
+        journal = TaskJournal(self.paths)
+        with journal.lock():
+            journal.begin(Candidate("41", "youtube_views", 240), 1234567, "fixture-digest", "fixture-agent")
+            journal.update(state="outcome_unknown")
+        (self.paths.data / "cookies.txt").unlink()
+        with mock.patch.dict(os.environ, {"AVISO_EMAIL": "fixture@example.invalid",
+                                         "AVISO_PASSWORD": "fixture-password"}, clear=True), \
+                mock.patch("aviso.services.session.AuthService") as service:
+            with self.assertRaisesRegex(AvsError, "belum dapat dipastikan"):
+                runner.run("youtube_views", max_tasks=1)
+        service.assert_not_called()
+        self.assertEqual(client.calls, [])
+
+    def test_expiry_during_confirmation_does_not_relogin_or_replay_confirm(self):
+        from aviso.client import Response
+        runner, client, *_ = self.setup_runner("youtube_views")
+        request = client.request
+        def expired_confirm(path, **kwargs):
+            result = request(path, **kwargs)
+            if path.endswith("ajax-youtube-external.php"):
+                return Response(200, LOGIN.encode(), client.origin + path)
+            return result
+        client.request = expired_confirm
+        with mock.patch("aviso.services.session.AuthService") as service:
+            with self.assertRaises(AuthenticationRequired):
+                runner.run("youtube_views", max_tasks=1)
+        service.assert_not_called()
+        self.assertEqual(len(client.confirm_times), 1)
         self.assertEqual(read_json(runner.journal.path)["state"], "outcome_unknown")
 
     def test_stop_while_reading_does_not_start_returned_candidate(self):

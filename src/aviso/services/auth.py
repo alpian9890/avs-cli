@@ -7,7 +7,7 @@ import platform
 from datetime import datetime, timezone
 
 from aviso.config import ensure_config
-from aviso.errors import NetworkError, UnexpectedResponse
+from aviso.errors import AuthenticationRequired, NetworkError, UnexpectedResponse
 from aviso.parsers.account import parse_account
 from aviso.parsers.auth import auth_reply, form_fields
 from aviso.stores.credentials import save_credentials
@@ -32,7 +32,8 @@ class AuthService:
             raise NetworkError(f"Autentikasi memberi HTTP {response.status}.")
         return auth_reply(response.body)
 
-    def start(self, email: str, password: str, *, save_password: bool = False) -> dict:
+    def start(self, email: str, password: str, *, save_password: bool = False,
+              persist_credentials: bool = True, expected_account_id: int | None = None) -> dict:
         ensure_config(self.settings.paths)
         identifier = self.store.descriptor_id()
         fields = form_fields(self._get("/login").text, "login-form")
@@ -51,11 +52,14 @@ class AuthService:
             self.store.save(self.client.jar, {
                 "email": email, "auth_user_agent": self.settings.user_agent,
                 "created_at": datetime.now(timezone.utc).isoformat(),
+                "persist_credentials": persist_credentials, "expected_account_id": expected_account_id,
             }, pending=True)
             return {"verification_required": True, "method": "email"}
-        return self._finish(email, password if save_password else None)
+        return self._finish(email, password if save_password else None,
+                            persist_credentials=persist_credentials, expected_account_id=expected_account_id)
 
-    def verify(self, code: str, *, password_to_save: str | None = None) -> dict:
+    def verify(self, code: str, *, password_to_save: str | None = None,
+               expected_account_id: int | None = None) -> dict:
         if not code or len(code) > 80 or any(ord(c) < 32 for c in code):
             raise UnexpectedResponse("Kode verifikasi tidak valid.")
         self.client.jar, pending = self.store.load(self.settings.user_agent, pending=True)
@@ -63,15 +67,21 @@ class AuthService:
         fields.update({"func": "2fa", "code": code})
         if self._post(fields) == "/2fa":
             raise UnexpectedResponse("Verifikasi belum selesai; tidak ada pengiriman ulang otomatis.")
-        return self._finish(pending["email"], password_to_save)
+        return self._finish(pending["email"], password_to_save,
+                            persist_credentials=pending.get("persist_credentials", True),
+                            expected_account_id=expected_account_id if expected_account_id is not None else pending.get("expected_account_id"))
 
-    def _finish(self, email: str, password_to_save: str | None) -> dict:
+    def _finish(self, email: str, password_to_save: str | None, *,
+                persist_credentials: bool = True, expected_account_id: int | None = None) -> dict:
         account = parse_account(self._get("/").text)
+        if expected_account_id is not None and account["id"] != expected_account_id:
+            raise AuthenticationRequired("Login ulang menghasilkan akun berbeda; sesi lama dipertahankan.")
         account.update({"email": email, "email_source": "login"})
         self.store.save(self.client.jar, {
             **account, "auth_user_agent": self.settings.user_agent,
             "verified_at": datetime.now(timezone.utc).isoformat(),
         })
-        save_credentials(self.settings.paths, email, password_to_save)
+        if persist_credentials:
+            save_credentials(self.settings.paths, email, password_to_save)
         return {"verification_required": False, "account": account,
                 "password_saved": password_to_save is not None}

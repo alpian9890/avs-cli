@@ -1,6 +1,6 @@
 # Rancangan dan checkpoint `avs start`
 
-Status: implementasi source `0.3.0` tersedia setelah probe terkontrol. Runtime memakai standard library, dua tipe task, timer penuh, jeda akhir 1 detik, journal dan renderer satu baris. Build executable tetap hanya melalui GitHub Actions. Dasar observasi dan batasnya ada pada [analisis HTTP tugas](task-http-analysis.md).
+Status: implementasi source `0.3.1` menambahkan halaman persetujuan durasi YouTube dan login ulang otomatis sebelum tugas dimulai. Runtime memakai standard library, dua tipe task, timer penuh, jeda akhir 1 detik, journal dan renderer satu baris. Build executable tetap hanya melalui GitHub Actions. Dasar observasi dan batasnya ada pada [analisis HTTP tugas](task-http-analysis.md).
 
 ## Kontrak MVP
 
@@ -13,7 +13,7 @@ avs start --youtube-views --max-tasks 1
 
 - Wajib tepat satu tipe. `avs start` tanpa tipe dan penggunaan kedua tipe sekaligus menghasilkan usage error. Pemilihan tipe tidak memakai default tersembunyi.
 - `--youtube-views` hanya menerima kandidat yang teridentifikasi sebagai views. Like, subscribe, dan tipe tidak dikenal dikeluarkan dari antrean lokal tanpa mengirim operasi skip/refuse pada server.
-- Satu runner foreground dan satu tugas aktif untuk akun/direktori data, termasuk lintas dua tipe ini. Tidak ada paralelisasi task, daemon, systemd, proxy rotation, atau auto-relogin pada MVP.
+- Satu runner foreground dan satu tugas aktif untuk akun/direktori data, termasuk lintas dua tipe ini. Tidak ada paralelisasi task, daemon, systemd, atau proxy rotation. Login ulang otomatis tersedia ketika belum ada lease aktif.
 - Tugas kosong adalah keadaan normal. Default menunggu 20 detik sebelum membaca daftar berikutnya, berulang sampai dihentikan. `--retry-delay` hanya mengatur kondisi kosong; bukan retry start/complete.
 - `--max-tasks` memberi batas percobaan tugas yang dimulai, bukan hanya tugas yang sukses. Ini menjaga uji satu tugas tidak mencoba banyak tugas ketika gagal. Tanpa flag tersebut runner terus berjalan.
 - Durasi berasal dari lease/hasil start yang divalidasi. Timer dan delay wajib tidak dikurangi. Tidak ada klaim sukses hanya karena timer lokal habis.
@@ -87,7 +87,7 @@ Gunakan `flock` pada `$HOME/.aviso/tasks/runner.lock`; pertahankan inode lock. L
 
 Timer aktif memakai deadline monotonic dan stop event. Wall clock hanya untuk audit/recovery, bukan untuk mempercepat deadline. Setelah restart, jangan menebak sisa waktu atau memakai monotonic proses lama. Resume memerlukan rekonsiliasi lease dan syarat timer server yang terbukti. Jika belum ada jalur tersebut, hentikan dengan state tersimpan, bukan start/submit ulang.
 
-Ctrl+C/SIGTERM menghentikan wait dengan cepat, membersihkan renderer, flush usage dan journal, serta melepaskan lock. Tidak mengirim confirm/refuse sebagai efek samping penghentian. Sesi kedaluwarsa atau perubahan akun/UA menghentikan runner; login ulang tetap tindakan terpisah.
+Ctrl+C/SIGTERM menghentikan wait dengan cepat, membersihkan renderer, flush usage dan journal, serta melepaskan lock. Tidak mengirim confirm/refuse sebagai efek samping penghentian. Sesi kedaluwarsa pada load/daftar dapat diperbarui otomatis menggunakan credential environment/file dengan batas satu percobaan sampai pembacaan berikutnya berhasil. Binding, cookie dan metadata dimuat ulang setelah login. Journal pending diperiksa sebelum login otomatis. Perubahan akun/UA saat lease aktif tetap menghentikan runner; start/confirm tidak direplay setelah login.
 
 ## Request dan retry
 
@@ -102,7 +102,8 @@ Client perlu menambahkan kebijakan replay berdasarkan **operasi**, bukan method 
 | Gagal baca daftar sementara | Backoff terbatas dan interruptible; tampilkan sebab serta waktu retry. Pisahkan counter ini dari task kosong. |
 | Start/confirm timeout | `outcome_unknown`; rekonsiliasi sebelum tindakan lanjutan. Tanpa status baca yang terbukti, hentikan. |
 | Respons tidak dikenal | Simpan diagnostik tersanitasi dan hentikan setelah batas kecil yang jelas; bukan loop 20 detik tanpa batas. |
-| Sesi berakhir / CAPTCHA / interaksi wajib | Hentikan atau tandai unsupported dengan pesan server; jangan auto-login di tengah lease. |
+| Sesi berakhir saat load/daftar | Login ulang sekali dengan credential tersedia, baca ulang binding, dan jangan mengubah file credential. |
+| Sesi berakhir saat lease aktif / CAPTCHA / interaksi wajib | Hentikan atau tandai unsupported dengan pesan server; jangan auto-login di tengah lease. |
 | Task hilang sebelum start | Catat kondisi yang eksplisit dan perbarui daftar bila server membuktikan tidak ada start yang diterima. |
 
 Kunjungan target memakai komponen terpisah dengan cookie jar kosong dan tanpa Authorization, sid, hash, atau Referer sensitif AVISO. Jangan melonggarkan pembatasan same-origin `Client` utama untuk seluruh domain. Redirect pada bridge AVISO dan perpindahan ke target dipisahkan secara eksplisit; respons start tidak diikuti ke domain lain dengan cookie/header akun.
@@ -130,6 +131,8 @@ Net usage: IN ... OUT ... TOTAL ...
 ```
 
 Adopsi bar 24 blok referensi. Satu renderer menguasai baris aktif: spinner request dan timer bergantian melalui suspend/resume, tanpa newline per detik. Warna kualitas jaringan tetap memakai ambang yang sudah ada. Bar durasi tidak dipakai sebagai bukti server menerima task. Non-TTY menampilkan transisi penting saja; mode JSON tidak mengeluarkan ANSI/spinner.
+
+Perbaikan `0.3.1`: kandidat views berdurasi 240 detik memperlihatkan halaman tambahan dengan tombol `btn__notice` dan query `btn_confirm_redirect=1`, sesudah instruksi umum. Adapter mengikuti transisi ini sekali sebelum mengekstrak lease. Pada `0.3.0`, baris kandidat/durasi tampil sebelum lease; mulai `0.3.1`, baris `Task` baru tampil setelah lease tervalidasi. Semua link lanjutan divalidasi terhadap origin AVISO, task ID dan tab ID; halaman berulang tidak menghasilkan loop start. Fixture sintetis mencakup durasi penuh 240 detik, delay awal dan guard 1 detik.
 
 Ringkasan sesi: tipe, jumlah tugas dimulai, confirmed/rejected/unknown, jumlah empty-poll, lama berjalan, dan total usage. Nominal penghasilan hanya ditampilkan jika server memberikan nilai/receipt yang dapat diverifikasi. Jangan mengarang nominal dari reward daftar atau menambahnya hanya karena timer habis.
 

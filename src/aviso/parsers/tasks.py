@@ -4,6 +4,7 @@ from __future__ import annotations
 import ast
 import html
 import re
+from decimal import Decimal, InvalidOperation
 from urllib.parse import urljoin, urlsplit
 
 from aviso.errors import UnexpectedResponse
@@ -12,6 +13,22 @@ from aviso.tasks.models import Candidate, Lease
 
 STRING = r'''(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')'''
 SCALAR = "(?:" + STRING + r"|\d+(?:\.\d+)?)"
+
+
+def reward_amount(value):
+    """Parse the server's numeric result before presentation secret masking."""
+    text = html.unescape(str(value)[:65536])
+    text = re.sub(r"<(script|style)\b[^>]*>.*?</\1\s*>", " ", text, flags=re.S | re.I)
+    text = html.unescape(re.sub(r"<[^>]*>", " ", text))
+    match = re.search(r"(?:начислено|зачислено|оплачено)\s*([0-9]+(?:[.,][0-9]+)?)\s*руб", text, re.I)
+    if match:
+        try:
+            amount = Decimal(match.group(1).replace(",", "."))
+            if amount.is_finite() and amount >= 0:
+                return str(amount)
+        except InvalidOperation:
+            pass
+    return None
 
 
 def literal(value):
@@ -92,6 +109,15 @@ def instructions(text):
         if node.tag == "a" and "youtube_views-channel-button" in node.attrs.get("class", "").split():
             return cookie, node.attrs.get("href")
     return None, None
+
+
+def youtube_duration_notice(text):
+    """Extract the site's separate, task-specific duration acknowledgement."""
+    for node in Document(text).root.nodes():
+        classes = node.attrs.get("class", "").split()
+        if node.tag == "a" and any(c in classes for c in ("btn__notice", "btn__confirm")):
+            return node.attrs.get("href")
+    return None
 
 
 def lease(text, candidate, tab_id):

@@ -123,7 +123,18 @@ dua file yang terputus keras akan ditolak saat dibaca jika tidak cocok.
 `status` membaca ID, nickname, rank, dan saldo utama dari halaman akun. Email
 berasal dari email login yang terikat ke ID terverifikasi, dengan provenance
 `login`; endpoint profil JSON lengkap belum ditemukan dalam analisis awal.
-Tidak ada login ulang otomatis ketika sesi kedaluwarsa.
+Jika sesi tidak tersedia atau kedaluwarsa, `status` dan `start` mencoba login
+ulang otomatis dengan pasangan `AVISO_EMAIL` dan `AVISO_PASSWORD`: environment
+Linux mengambil prioritas atas file privat `$HOME/.aviso/env`. Tidak ada prompt
+email/password dan file `env` tidak diubah oleh login otomatis. Tanpa pasangan
+credential lengkap, command menampilkan petunjuk login. Nama variabel password
+adalah `AVISO_PASSWORD`.
+
+Satu kegagalan sesi hanya memicu satu percobaan login. Jika verifikasi email
+diperlukan, sesi pending dipertahankan; sediakan `AVISO_2FA_CODE` lalu ulangi
+command atau lanjutkan dengan `avs login --verify`. Pengulangan command pada
+pending yang sama tidak mengirim login/kode email baru. CAPTCHA tetap memerlukan
+interaksi pengguna.
 
 ## Mengerjakan tugas
 
@@ -137,8 +148,10 @@ avs start --surfing --retry-delay 20 --debug
 
 `start` wajib memilih tepat satu tipe. YouTube hanya memilih views; like dan
 subscribe tidak dimulai atau ditolak lewat endpoint lain. Runner memakai sesi
-tersimpan dan UA yang sama. Sesi berakhir atau perubahan akun menghentikan
-runner; login tetap command terpisah.
+tersimpan dan UA yang sama. Sesi kedaluwarsa pada pembacaan daftar diperbarui
+otomatis sebelum memulai tugas, kemudian binding daftar dibaca kembali. Perubahan
+identitas akun atau sesi ketika tugas aktif tetap menghentikan runner. Login ulang
+tidak mengulang request start/confirm yang hasilnya belum pasti.
 
 Durasi berasal dari nilai per tugas, dengan timer respons start sebagai
 pemeriksaan tambahan. Jika keduanya berbeda, waktu tunggu memakai nilai yang
@@ -148,8 +161,12 @@ alur yang diuji) tetap dijalankan, kemudian durasi penuh, lalu jeda tambahan
 **1 detik** sebelum confirm. Clock monotonic dipakai agar perubahan jam sistem
 tidak mempersingkat waktu.
 
-Alur views mengikuti precheck resource, instruksi, dan metadata start yang
-dikenal, tanpa mengeksekusi JavaScript balasan. Kunjungan target adalah HTTP
+Alur views mengikuti precheck resource, instruksi, halaman persetujuan durasi
+tambahan bila diberikan (`btn_confirm_redirect=1`), lalu metadata start yang
+dikenal, tanpa mengeksekusi JavaScript balasan. Setiap transisi diikuti paling
+banyak sekali, dan link harus terikat pada origin, ID tugas, serta tab yang sama.
+Baris `Task: … Duration: …` ditampilkan setelah metadata start dan URL tujuan
+berhasil divalidasi, sebelum HTTP touch dan timer. Kunjungan target adalah HTTP
 touch dengan body maksimal 1.024 byte, tanpa cookie/Authorization akun.
 Pembungkus `href.li` yang memuat URL tujuan secara literal dibuka menjadi URL
 tujuan tersebut; HTTP/HTTPS dan redirect terbatas didukung. Tidak ada transfer

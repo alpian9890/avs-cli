@@ -7,8 +7,21 @@ import json
 import re
 from urllib.parse import urljoin, urlsplit
 
-from aviso.errors import AuthenticationRequired, UnexpectedResponse, VerificationRequired
+from aviso.errors import AuthenticationRequired, SessionExpired, UnexpectedResponse, VerificationRequired
 from aviso.parsers.account import Document
+
+
+def require_session(response) -> None:
+    """Recognize login/verification responses without treating every 403 as expiry."""
+    location = response.header("Location")
+    expired = (response.status == 401
+               or urlsplit(response.url).path in ("/login", "/2fa")
+               or (location and urlsplit(urljoin(response.url, location)).path in ("/login", "/2fa"))
+               or re.search(r'''id\s*=\s*["'](?:login-form|two-fa-form)["']''', response.text))
+    if expired:
+        raise SessionExpired("Sesi AVISO berakhir; login ulang diperlukan.")
+    if response.status == 403:
+        raise AuthenticationRequired("AVISO menolak akses (HTTP 403).")
 
 
 def form_fields(html: str, form_id: str) -> dict:

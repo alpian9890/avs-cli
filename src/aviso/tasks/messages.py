@@ -23,7 +23,9 @@ class Messages:
 
     def text(self, value: str, limit: int = 1600) -> str:
         value = html.unescape(str(value)[:65536])
-        secrets = self.secrets | {c.value for c in self.jar or [] if c.value}
+        # This public UI preference is often "1"; it is not an auth credential.
+        secrets = self.secrets | {c.value for c in self.jar or []
+                                  if c.value and c.name != "show_instruction_view"}
         for secret in sorted(secrets, key=len, reverse=True):
             value = value.replace(secret, "[redacted]")
         value = re.sub(r"<(script|style)\b[^>]*>.*?</\1\s*>", " ", value, flags=re.S | re.I)

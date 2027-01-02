@@ -165,7 +165,8 @@ def _run(args, settings, client, store, progress, tracker) -> dict:
                 "chrome_version_source": version.source if version and settings.user_agent_source == "default" else "custom",
                 "config": str(paths.config), "session_matches": SessionStore(paths).ua_match(settings.user_agent)}
     if args.command == "status":
-        account = account_status(settings, client)
+        account = account_status(settings, client,
+            on_relogin=lambda: progress.notice("Sesi berakhir; login ulang otomatis dengan credential yang tersedia."))
         return {"account": account, "dir": str(paths.data), "binary": str(resolve_executable().path)}
     interactive = sys.stdin.isatty() and not args.non_interactive
     if args.verify:

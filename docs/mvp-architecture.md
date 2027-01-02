@@ -176,7 +176,7 @@ Jangan mengulangi otomatis POST kredensial atau kode setelah timeout yang hasiln
 
 ## Perilaku `avs status`
 
-Command memakai cookie aktif dan mengambil satu halaman akun dengan kompresi HTTP. UA efektif harus cocok dengan snapshot sesi sebelum cookie dikirim. Empat field akun dibaca menggunakan selector hasil analisis. Email berasal dari metadata login yang cocok dengan ID, dengan provenance tersimpan. Tidak ada login ulang otomatis saat sesi kedaluwarsa atau UA berubah; tampilkan instruksi untuk menjalankan login.
+Command memakai cookie aktif dan mengambil satu halaman akun dengan kompresi HTTP. UA efektif harus cocok dengan snapshot sesi sebelum cookie dikirim. Empat field akun dibaca menggunakan selector hasil analisis. Email berasal dari metadata login yang cocok dengan ID, dengan provenance tersimpan. Mulai `0.3.1`, sesi tidak tersedia/kedaluwarsa atau UA berubah dapat diperbarui otomatis memakai pasangan credential environment/file privat. Percobaan dibatasi sekali sebelum pembacaan akun berhasil; credential file tidak ditulis ulang. Login ulang mempertahankan UA efektif, memvalidasi identitas akun sebelum menyimpan sesi pengganti, dan mendukung verifikasi pending tanpa mengirim login berulang.
 
 Contoh format berikut memakai placeholder:
 

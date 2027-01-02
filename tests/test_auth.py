@@ -1,4 +1,6 @@
 import json
+import os
+from unittest import mock
 
 from helpers import ACCOUNT, LOGIN, MFA, TemporaryUser, cookie_jar
 from aviso.client import Response
@@ -30,6 +32,12 @@ def reply(route):
 
 
 class AuthTests(TemporaryUser):
+    def setUp(self):
+        super().setUp()
+        environment = mock.patch.dict(os.environ, {}, clear=True)
+        environment.start()
+        self.addCleanup(environment.stop)
+
     def test_parse_main_balance_and_nested_rank(self):
         account = parse_account(ACCOUNT)
         self.assertEqual(account["id"], 1234567)

@@ -28,6 +28,13 @@ def instruction(tab):
             + tab + '&amp;yt_checked=1">Начать просмотр</a>')
 
 
+def duration_notice(tab, *, following=None):
+    target = following or ('/go/create-task-view.php?id=41&amp;tabId=' + tab
+                           + '&amp;yt_checked=1&amp;btn_confirm_redirect=1')
+    return ('<div class="center-container"><p>Чтобы просмотр засчитался, посмотрите видео минимум '
+            '4 минуты</p><a class="btn__notice" href="' + target + '">Начать просмотр</a></div>')
+
+
 def start_body(kind, tab, *, duration=None):
     if kind == "youtube_views":
         values = {"reportId": "fixture-report", "taskId": 41, "hash": "fixture-confirm-hash",
@@ -52,6 +59,7 @@ class ProtocolClient:
         self.listings = []
         self.tab = ""
         self.start_duration = None
+        self.duration_notice = False
 
     def request(self, path, **kwargs):
         self.calls.append((path, kwargs))
@@ -67,6 +75,8 @@ class ProtocolClient:
                 text = PRECHECK
             elif not any(c.name == "show_instruction_view" for c in self.jar):
                 text = instruction(self.tab)
+            elif self.duration_notice and query.get("btn_confirm_redirect") != ["1"]:
+                text = duration_notice(self.tab)
             else:
                 text = start_body("youtube_views", self.tab, duration=self.start_duration)
             return Response(200, text.encode(), self.origin + path)

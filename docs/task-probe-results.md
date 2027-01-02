@@ -2,6 +2,32 @@
 
 Tanggal: 2 Januari 2027. Tahap: probe protokol terbatas sesudah analisis source. Tidak ada implementasi command `avs start`, perubahan source aplikasi, build, atau push pada tahap ini.
 
+## Verifikasi perbaikan `0.3.1`
+
+Sesudah implementasi `0.3.0`, laporan pengguna pada tugas views 240 detik
+direproduksi: sesudah instruksi umum, AVISO memberikan halaman persetujuan durasi
+dengan link `btn__notice` dan `btn_confirm_redirect=1`. Respons tersebut belum
+memuat `channel_send_direct`/metadata lease. Adapter lama berhenti pada tahap ini;
+durasi yang sudah tampil berasal dari daftar kandidat, bukan hasil start final.
+
+Adapter yang diperbaiki mengikuti link sesuai task/tab dan origin yang sama,
+sekali, lalu menerima lease. Pengujian nyata dibatasi satu kandidat 240 detik
+lain karena kandidat laporan awal sudah tidak tersedia pada pembacaan terbaru.
+HTTP touch berhasil, delay awal situs 3 detik dipertahankan, timer utama terukur
+**240,001118 detik**, dan guard konfirmasi **1,000879 detik**. Satu POST konfirmasi
+mendapat HTTP 200 dengan `error: false`; pesan server menyatakan reward
+**0.194 руб.** Ini hasil satu sampel, bukan jaminan seluruh tugas/alur didukung.
+
+Pemeriksaan hasil juga menemukan nilai cookie preferensi UI yang pendek ikut
+menyamarkan digit nominal. `0.3.1` mengecualikan preferensi publik tersebut dari
+daftar rahasia autentikasi dan mengekstrak reward numerik sebelum penyamaran
+pesan. Cookie autentikasi dan credential tetap dirahasiakan. Respons asli
+dipakai untuk validasi privat, tidak disalin ke repository.
+
+Journal gagal lama dicadangkan lalu diarsipkan secara lokal. Reward sampel baru
+tidak diatribusikan kepada tugas lama, dan tidak ada konfirmasi yang dikirim
+untuk tugas lama. Bukti privat berada di `/tmp/avs-031-240s-test-ee0bvxy9/`.
+
 ## Hasil terbaru — uji ulang sesuai durasi asli
 
 Uji ulang dilakukan atas arahan pengguna: YouTube views lebih dahulu, kemudian surfing. Masing-masing memakai satu kandidat. Nilai durasi halaman cocok dengan timer pada respons start untuk kedua sampel. Pesan instruksi umum tidak digunakan sebagai timer.
