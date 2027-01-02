@@ -13,6 +13,7 @@ from pathlib import Path
 from aviso import __version__
 from aviso.browser import cached_version
 from aviso.client import Client
+from aviso.cli.start import run_start
 from aviso.config import DEFAULTS, Settings, load_settings, read_config, set_user_agent
 from aviso.errors import AvsError, ConfigError, VerificationRequired
 from aviso.paths import detect_paths
@@ -33,6 +34,16 @@ def common(parser):
     parser.add_argument("--no-spinner", action="store_true", default=argparse.SUPPRESS)
     parser.add_argument("--color", choices=("auto", "always", "never"), default=argparse.SUPPRESS)
     parser.add_argument("--user-agent", default=argparse.SUPPRESS, help="override UA untuk command ini")
+
+
+def positive_int(value):
+    try:
+        number = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("gunakan bilangan bulat positif") from exc
+    if not 1 <= number <= 86400:
+        raise argparse.ArgumentTypeError("nilai harus 1–86400")
+    return number
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -60,6 +71,15 @@ def build_parser() -> argparse.ArgumentParser:
     login.add_argument("--verify", action="store_true", help="lanjutkan verifikasi pending")
     status = sub.add_parser("status", help="tampilkan informasi akun dari sesi tersimpan")
     common(status)
+    start = sub.add_parser("start", help="kerjakan surfing atau YouTube views melalui HTTP")
+    common(start)
+    types = start.add_mutually_exclusive_group(required=True)
+    types.add_argument("--surfing", action="store_true")
+    types.add_argument("--youtube-views", action="store_true")
+    start.add_argument("--retry-delay", type=positive_int, help="jeda saat tugas kosong; default 20 detik/config")
+    start.add_argument("--max-tasks", type=positive_int, help="batas task yang dicoba dimulai dalam sesi ini")
+    start.add_argument("--debug", action="store_true", help="simpan event yang telah disamarkan pada log privat")
+    start.add_argument("--discard-pending", action="store_true", help="lepaskan journal lokal setelah memeriksa task sebelumnya di AVISO")
     env = sub.add_parser("env", help="lihat status credential file/environment dengan nilai tersamarkan")
     common(env)
     usage = sub.add_parser("usage", help="penggunaan HTTP AVS hari ini, default WIB")
@@ -95,6 +115,8 @@ def _confirm(text: str) -> bool:
 
 def _run(args, settings, client, store, progress, tracker) -> dict:
     paths = settings.paths
+    if args.command == "start":
+        return run_start(args, settings, client, tracker, progress)
     if args.command == "install":
         def initialize_profile():
             current = load_settings(paths, user_agent=getattr(args, "user_agent", None))
@@ -180,7 +202,12 @@ def _run(args, settings, client, store, progress, tracker) -> dict:
 
 
 def _print_result(command: str, result: dict) -> None:
-    if command == "install":
+    if command == "start":
+        print("Runner dihentikan." if result["stopped"] else "Sesi runner selesai.")
+        print(f"Type: {result['kind']} | Started: {result['started']} | Confirmed: {result['confirmed']} | "
+              f"Rejected: {result['rejected']} | Cancelled: {result['cancelled']} | Unknown: {result['unknown']}")
+        print(f"Reward menurut server: {result['server_reported_reward_rub']} руб. | Elapsed: {result['elapsed_seconds']:g}s")
+    elif command == "install":
         print("Rencana instalasi" if result["dry_run"] else "Instalasi berhasil")
         print(f"Owner: {result['owner']} (uid={result['uid']}, {result['role']})")
         print(f"Mode: {result['mode']}\nBinary: {result['binary']}\nDir: {result['dir']}")
@@ -248,8 +275,10 @@ def main(argv: list[str] | None = None) -> int:
         store = UsageStore(paths, settings.usage["timezone"], settings.usage["retention_days"])
         tracker = UsageTracker(store, args.command, progress.warning)
         # Chrome metadata uses its own cookie-free client only when requested.
-        client = Client(settings, tracker, progress) if args.command in ("login", "status") else None
+        client = Client(settings, tracker, progress) if args.command in ("login", "status", "start") else None
         result = _run(args, settings, client, store, progress, tracker)
+        if args.command == "start" and result.get("stopped"):
+            code = 130
     except AvsError as exc:
         error, code = {"type": type(exc).__name__, "message": str(exc)}, exc.exit_code
     except (EOFError, KeyboardInterrupt):
@@ -272,7 +301,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(error["message"], file=sys.stderr)
     elif json_mode:
-        if args.command in ("login", "status") or (network is not None and network["requests"]):
+        if args.command in ("login", "status", "start") or (network is not None and network["requests"]):
             result["network"] = network
         print(json.dumps(result, ensure_ascii=False))
     else:

@@ -32,3 +32,7 @@ medium_max_seconds = 5.0
 # Default mengikuti laporan harian WIB pada project referensi.
 timezone = "Asia/Jakarta"
 retention_days = 30
+
+[tasks]
+# Tugas kosong dipoll tanpa mengubah durasi tugas atau mengulang confirm.
+retry_empty_seconds = 20

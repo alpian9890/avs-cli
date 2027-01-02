@@ -29,13 +29,13 @@ Rujukan: [Nuitka: mode distribusi dan arsitektur](https://nuitka.net/user-docume
 
 ## Batas MVP
 
-Tujuh command: `avs install`, `avs uninstall`, `avs login`, `avs status`, `avs env`, `avs usage`, dan `avs useragent`. Fokusnya instalasi, autentikasi, sesi, pembacaan akun, status credential tersamarkan, laporan trafik harian, serta pengaturan user-agent. Setiap request menggunakan progress satu baris dan pengukuran IN/OUT. Konfigurasi nonrahasia berada di `$HOME/.aviso/config.toml`. Penambahan jenis tugas nantinya melalui service tersendiri setelah endpoint dan perilakunya dianalisis.
+Delapan command: `avs install`, `avs uninstall`, `avs login`, `avs status`, `avs start`, `avs env`, `avs usage`, dan `avs useragent`. Runner `start` mendukung surfing dan YouTube views berdasarkan probe terkontrol. Setiap request menggunakan progress satu baris dan pengukuran IN/OUT. Konfigurasi nonrahasia berada di `$HOME/.aviso/config.toml`. Struktur runner, batas protokol, dan journal ada pada [rancangan runner](task-runner-plan.md).
 
 ## Pembagian tanggung jawab
 
 ```mermaid
 flowchart TD
-    CLI[CLI: tujuh command, prompt, output] --> SVC[Services: akun, instalasi, usage, useragent]
+    CLI[CLI: delapan command, prompt, output] --> SVC[Services: akun, instalasi, usage, useragent, tasks]
     SVC --> HTTP[HTTP client + cookie jar + transport persisten]
     SVC --> PARSE[Parser auth dan akun]
     SVC --> STORE[Stores: credentials, session, metadata]

@@ -1,7 +1,7 @@
 # avs-cli
 
-Client AVISO berbasis HTTPS, tanpa browser, dengan tujuh command:
-`install`, `uninstall`, `login`, `status`, `env`, `usage`, dan `useragent`.
+Client AVISO berbasis HTTPS, tanpa browser, dengan delapan command:
+`install`, `uninstall`, `login`, `status`, `start`, `env`, `usage`, dan `useragent`.
 
 Source MVP dan pengujian offline tersedia. Binary belum dibangun pada workspace
 lokal. Kompilasi dan verifikasi binary hanya dilakukan di GitHub Actions.
@@ -124,6 +124,71 @@ dua file yang terputus keras akan ditolak saat dibaca jika tidak cocok.
 berasal dari email login yang terikat ke ID terverifikasi, dengan provenance
 `login`; endpoint profil JSON lengkap belum ditemukan dalam analisis awal.
 Tidak ada login ulang otomatis ketika sesi kedaluwarsa.
+
+## Mengerjakan tugas
+
+```bash
+avs login
+avs start --youtube-views --max-tasks 1
+avs start --surfing --max-tasks 1
+avs start --youtube-views
+avs start --surfing --retry-delay 20 --debug
+```
+
+`start` wajib memilih tepat satu tipe. YouTube hanya memilih views; like dan
+subscribe tidak dimulai atau ditolak lewat endpoint lain. Runner memakai sesi
+tersimpan dan UA yang sama. Sesi berakhir atau perubahan akun menghentikan
+runner; login tetap command terpisah.
+
+Durasi berasal dari nilai per tugas, dengan timer respons start sebagai
+pemeriksaan tambahan. Jika keduanya berbeda, waktu tunggu memakai nilai yang
+lebih panjang tanpa mengubah timer konfirmasi yang diberikan server. Teks
+instruksi umum “10 detik” tidak menjadi timer. Delay awal situs (3 detik pada
+alur yang diuji) tetap dijalankan, kemudian durasi penuh, lalu jeda tambahan
+**1 detik** sebelum confirm. Clock monotonic dipakai agar perubahan jam sistem
+tidak mempersingkat waktu.
+
+Alur views mengikuti precheck resource, instruksi, dan metadata start yang
+dikenal, tanpa mengeksekusi JavaScript balasan. Kunjungan target adalah HTTP
+touch dengan body maksimal 1.024 byte, tanpa cookie/Authorization akun.
+Pembungkus `href.li` yang memuat URL tujuan secara literal dibuka menjadi URL
+tujuan tersebut; HTTP/HTTPS dan redirect terbatas didukung. Tidak ada transfer
+media video atau klaim pencatatan view oleh YouTube. Protokol ini memperoleh
+konfirmasi dan pesan reward AVISO pada [probe satu sampel per tipe](docs/task-probe-results.md).
+
+Saat tidak ada tugas baru, runner menunggu 20 detik lalu memeriksa kembali.
+`[tasks].retry_empty_seconds` pada TOML mengubah default; `--retry-delay`
+mengambil prioritas. Tugas yang sudah diproses tidak dimulai ulang dalam satu
+sesi command. Antrean diperbarui bila habis atau berumur lima menit. Respons
+429 menghormati cooldown server. `--max-tasks` membatasi jumlah percobaan
+start, termasuk tugas yang ditolak/dibatalkan, bukan hanya keberhasilan.
+
+TTY menampilkan progress bar 24 blok, persen dan sisa waktu pada satu baris,
+bergantian dengan spinner request. Pesan asli server ditampilkan sebagai teks
+setelah rahasia, markup aktif dan escape terminal dibersihkan. Seluruh request
+API, precheck, target, redirect dan retry dicatat pada usage command `start`.
+Reward ringkasan adalah jumlah yang **dinyatakan server**, bukan pengukuran
+perubahan saldo yang dapat memiliki presisi/cache berbeda.
+
+Ctrl+C/SIGTERM menghentikan runner dan keluar dengan code 130. `--json`
+menghasilkan satu ringkasan akhir tanpa animasi. `--debug` menulis event aman
+ke `$HOME/.aviso/tasks/events.jsonl` berizin `0600`, dengan satu rotasi setelah
+sekitar 1 MiB. Tidak ada respons autentikasi mentah pada log.
+
+Satu lock mencegah dua runner pada direktori data yang sama. Task aktif dicatat
+secara atomik pada `$HOME/.aviso/tasks/active.json` (`0600`). Start/confirm
+tidak direplay otomatis setelah hasil ambigu, termasuk GET start YouTube.
+Jika ada catatan belum selesai, command berikutnya berhenti. Periksa task pada
+AVISO terlebih dahulu; setelah memastikan statusnya, `--discard-pending`
+mengarsipkan catatan lokal terakhir dan mengizinkan sesi baru. Flag ini tidak
+membatalkan atau mengonfirmasi task di server. Resume otomatis dan rekonsiliasi
+completion yang ambigu belum tersedia.
+
+Kunjungan surfing yang gagal mencoba pembatalan normal yang sudah terverifikasi;
+hasil batal ditampilkan dan tidak dihitung sebagai task selesai. Pada views,
+pembatalan setelah kegagalan kunjungan belum terverifikasi sehingga runner
+mempertahankan journal dan berhenti. CAPTCHA, response schema yang berubah,
+atau alur lain yang belum dikenal juga menghentikan operasi tersebut.
 
 ## Status environment
 

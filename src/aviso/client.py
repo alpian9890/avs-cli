@@ -9,7 +9,7 @@ import time
 import urllib.parse
 import urllib.request
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from aviso.errors import NetworkError, UnexpectedResponse
 from aviso.telemetry import AttemptMetrics
@@ -23,6 +23,10 @@ class Response:
     status: int
     body: bytes
     url: str
+    headers: dict = field(default_factory=dict, repr=False)
+
+    def header(self, name: str) -> str | None:
+        return next((v for k, v in self.headers.items() if k.lower() == name.lower()), None)
 
     @property
     def text(self) -> str:
@@ -75,11 +79,12 @@ class Client:
         return target
 
     def request(self, path: str, *, data: dict | None = None, ajax: bool = False,
-                referer: str = "/login") -> Response:
+                referer: str = "/login", replay_safe: bool = True,
+                follow_redirects: bool = True) -> Response:
         url = self._url(path)
         method = "POST" if data is not None else "GET"
         body = urllib.parse.urlencode(data).encode() if data is not None else None
-        retry_budget = self.settings.http["get_retries"] if method == "GET" else 0
+        retry_budget = self.settings.http["get_retries"] if method == "GET" and replay_safe else 0
         retries_used, redirects = 0, 0
         try:
             while True:
@@ -130,7 +135,7 @@ class Client:
                 self.progress.finish(event)
                 self.jar.extract_cookies(CookieResponse(wire.headers), cookie_request)
                 location = wire.headers.get("Location")
-                if wire.status in (301, 302, 303, 307, 308) and location:
+                if follow_redirects and wire.status in (301, 302, 303, 307, 308) and location:
                     if method != "GET" or redirects >= 5:
                         raise UnexpectedResponse("Redirect POST atau terlalu banyak redirect ditolak.")
                     url = self._url(urllib.parse.urljoin(url, location))
@@ -141,6 +146,6 @@ class Client:
                     time.sleep(self.settings.http["retry_backoff_seconds"] * retries_used)
                     continue
                 decoded = decode_body(wire.body, (wire.headers.get("Content-Encoding") or "").lower().strip())
-                return Response(wire.status, decoded, url)
+                return Response(wire.status, decoded, url, dict(wire.headers))
         finally:
             self.tracker.flush()

@@ -62,7 +62,7 @@ class UsageStore:
         return value
 
     def commit(self, writer: str, command: str, events: list[tuple[int, datetime, dict]]) -> None:
-        if command not in ("login", "status", "usage", "useragent", "install", "uninstall"):
+        if command not in ("login", "status", "usage", "useragent", "install", "uninstall", "env", "start"):
             raise ValueError("Usage command must be a fixed command name")
         buckets: dict[date, list] = {}
         for sequence, completed_at, counters in events:

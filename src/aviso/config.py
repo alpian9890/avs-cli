@@ -29,6 +29,7 @@ DEFAULTS: dict[str, Any] = {
         "show_net_usage": True, "good_max_seconds": 2.0, "medium_max_seconds": 5.0,
     },
     "usage": {"timezone": "Asia/Jakarta", "retention_days": 30},
+    "tasks": {"retry_empty_seconds": 20},
 }
 
 
@@ -45,7 +46,7 @@ def validate(raw: dict) -> dict:
     result = copy.deepcopy(DEFAULTS)
     if set(raw) - set(DEFAULTS) or type(raw.get("schema_version", 1)) is not int or raw.get("schema_version", 1) != 1:
         raise ConfigError("Schema/key konfigurasi belum didukung.")
-    for section in ("http", "ui", "usage"):
+    for section in ("http", "ui", "usage", "tasks"):
         values = raw.get(section, {})
         if not isinstance(values, dict) or set(values) - set(DEFAULTS[section]):
             raise ConfigError(f"Key konfigurasi [{section}] tidak valid.")
@@ -77,6 +78,8 @@ def validate(raw: dict) -> dict:
         raise ConfigError("Ambang warna harus 0 < hijau < kuning <= 300 detik.")
     if not 1 <= usage["retention_days"] <= 365:
         raise ConfigError("Retensi usage harus 1–365 hari.")
+    if not 1 <= result["tasks"]["retry_empty_seconds"] <= 86400:
+        raise ConfigError("tasks.retry_empty_seconds harus 1–86400.")
     zone = usage["timezone"]
     if zone not in ("UTC", "Asia/Jakarta"):
         try:
@@ -102,7 +105,7 @@ def read_config(paths: RuntimePaths) -> dict:
 def render_config(raw: dict) -> bytes:
     validate(raw)
     lines = ["# Konfigurasi AVS; kredensial disimpan terpisah di env.", "schema_version = 1", ""]
-    for section in ("http", "ui", "usage"):
+    for section in ("http", "ui", "usage", "tasks"):
         lines.append(f"[{section}]")
         for key, value in raw.get(section, {}).items():
             if isinstance(value, bool):
@@ -112,7 +115,7 @@ def render_config(raw: dict) -> bytes:
             lines.append(f"{key} = {encoded}")
         lines.append("")
     data = "\n".join(lines).encode()
-    expected = {"schema_version": 1, **{s: raw.get(s, {}) for s in ("http", "ui", "usage")}}
+    expected = {"schema_version": 1, **{s: raw.get(s, {}) for s in ("http", "ui", "usage", "tasks")}}
     if tomllib.loads(data.decode()) != expected:
         raise ConfigError("Konfigurasi gagal divalidasi sebelum ditulis.")
     return data

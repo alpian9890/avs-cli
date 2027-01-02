@@ -29,7 +29,7 @@ def main() -> int:
             return result.stdout
 
         run("--version")
-        for command in ("install", "uninstall", "login", "status", "usage", "useragent", "env"):
+        for command in ("install", "uninstall", "login", "status", "usage", "useragent", "env", "start"):
             run(command, "--help")
         run("install", "--bin-dir", str(bindir))
         installed = bindir / "avs"
@@ -66,6 +66,10 @@ def main() -> int:
         if usage["totals"]["requests"] != before_local_commands:
             raise RuntimeError("Command lokal melakukan request server.")
         run("status", "--json", program=installed, expected=3)
+        for task in ("--surfing", "--youtube-views"):
+            report = json.loads(run("start", task, "--max-tasks", "1", "--json", program=installed, expected=3))
+            if report["network"]["requests"] != 0:
+                raise RuntimeError("Runner tanpa sesi menghubungi server.")
         run("uninstall", "--yes", "--backup", "--bin-dir", str(bindir), program=installed)
         if installed.exists() or (temporary / ".aviso").exists():
             raise RuntimeError("Uninstall tidak membersihkan target pengujian.")

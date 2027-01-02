@@ -141,6 +141,15 @@ class ClientTests(TemporaryUser):
             self.client.request("/external")
         self.assertEqual(self.tracker.summary()["requests"], 1)
 
+    def test_mutating_get_is_not_replayed_and_location_can_be_inspected(self):
+        response = self.client.request("/retry", replay_safe=False)
+        self.assertEqual(response.status, 503)
+        self.assertEqual(self.server.counts["/retry"], 1)
+        response = self.client.request("/external", replay_safe=False, follow_redirects=False)
+        self.assertEqual(response.status, 302)
+        self.assertEqual(response.header("location"), "https://outside.invalid/")
+        self.assertEqual(self.tracker.summary()["requests"], 2)
+
     def test_expired_pool_entry_opens_new_connection(self):
         self.client.request("/gzip")
         self.settings.http["keep_alive_idle_seconds"] = 0
