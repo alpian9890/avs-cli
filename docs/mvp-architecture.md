@@ -1,6 +1,6 @@
 # Rancangan MVP avs-cli
 
-Status: implementasi source MVP awal tersedia, dengan pengujian offline. Kompilasi dan smoke test executable hanya dijalankan pada GitHub Actions; build pertama belum dijalankan dari sesi ini. Temuan layanan ada di [analisis HTTP](aviso-http-analysis.md), spesifikasi jaringan ada di [desain tambahan](network-ui-usage-design.md), dan status validasi ada di [checkpoint](mvp-checkpoints.md).
+Status: implementasi source MVP tersedia, dengan pengujian offline. Kompilasi dan smoke test executable hanya dijalankan pada GitHub Actions; [build awal kedua arsitektur telah lulus](https://github.com/alpian9890/avs-cli/actions/runs/53246932579). Temuan layanan ada di [analisis HTTP](aviso-http-analysis.md), spesifikasi jaringan ada di [desain tambahan](network-ui-usage-design.md), dan status validasi ada di [checkpoint](mvp-checkpoints.md).
 
 ## Keputusan teknologi yang direkomendasikan
 
@@ -29,13 +29,13 @@ Rujukan: [Nuitka: mode distribusi dan arsitektur](https://nuitka.net/user-docume
 
 ## Batas MVP
 
-Enam command: `avs install`, `avs uninstall`, `avs login`, `avs status`, `avs usage`, dan `avs useragent`. Fokusnya instalasi, autentikasi, sesi, pembacaan akun, laporan trafik harian, serta pengaturan user-agent. Setiap request menggunakan progress satu baris dan pengukuran IN/OUT. Konfigurasi nonrahasia berada di `$HOME/.aviso/config.toml`. Penambahan jenis tugas nantinya melalui service tersendiri setelah endpoint dan perilakunya dianalisis.
+Tujuh command: `avs install`, `avs uninstall`, `avs login`, `avs status`, `avs env`, `avs usage`, dan `avs useragent`. Fokusnya instalasi, autentikasi, sesi, pembacaan akun, status credential tersamarkan, laporan trafik harian, serta pengaturan user-agent. Setiap request menggunakan progress satu baris dan pengukuran IN/OUT. Konfigurasi nonrahasia berada di `$HOME/.aviso/config.toml`. Penambahan jenis tugas nantinya melalui service tersendiri setelah endpoint dan perilakunya dianalisis.
 
 ## Pembagian tanggung jawab
 
 ```mermaid
 flowchart TD
-    CLI[CLI: enam command, prompt, output] --> SVC[Services: akun, instalasi, usage, useragent]
+    CLI[CLI: tujuh command, prompt, output] --> SVC[Services: akun, instalasi, usage, useragent]
     SVC --> HTTP[HTTP client + cookie jar + transport persisten]
     SVC --> PARSE[Parser auth dan akun]
     SVC --> STORE[Stores: credentials, session, metadata]
@@ -141,6 +141,8 @@ Default yang direkomendasikan: simpan cookie sesi dan email login setelah akun t
 
 File `env` dibaca sebagai data dengan parser terbatas untuk key yang dikenal, tanpa `source`, ekspansi shell, atau eksekusi. File kredensial, cookie, backup, log, dan snapshot akun tidak masuk Git atau artefak build. Variabel environment sensitif juga tidak dicetak oleh debug/error.
 
+`avs env` membuat atau melengkapi kedua key `AVISO_EMAIL` dan `AVISO_PASSWORD` dengan default string kosong, tanpa mengganti nilai yang sudah ada atau menyalin environment Linux. Instalasi juga menyiapkan default tersebut. Semua penulisan credential mempertahankan kedua key; password yang tidak dipilih untuk disimpan menjadi kosong. Output teks/JSON hanya memuat mask tetap `********` atau nilai kosong, status file/environment, sumber pasangan efektif, dan kelengkapan login. Pemilihan sumber dipakai bersama oleh `env` dan `login` agar laporannya konsisten. Command lokal ini tidak membuat client HTTP.
+
 Penulisan menggunakan file sementara dengan izin ketat sejak dibuat, flush/fsync yang sesuai, lalu rename atomik pada direktori yang sama. Jangan mengikuti symlink pada tujuan sensitif. Gunakan lock saat mengganti sesi/metadata agar dua command tidak mencampur akun. Metadata email hanya digunakan bila ID-nya cocok dengan akun dari cookie aktif. Cookie mengikuti aturan domain, path, Secure, dan expiry; token tidak diratakan menjadi header global untuk host lain.
 
 ## Konfigurasi nonrahasia
@@ -160,7 +162,7 @@ avs login --save-password
 avs login --verify
 ```
 
-Bare `avs login` pada terminal menampilkan prompt email dan password tersembunyi. Email tersimpan dapat dijadikan nilai awal prompt. Jika `--email` saja diberikan, prompt meminta password. Argumen `--password` tetap didukung sesuai kebutuhan; input interaktif lebih sesuai untuk menghindari password tertulis pada riwayat shell/argumen proses.
+Bare `avs login` memakai pasangan credential lengkap dari environment Linux atau file `env` tanpa prompt, termasuk pada terminal interaktif. Prompt hanya meminta field yang belum tersedia, dengan password tersembunyi. Flag memiliki prioritas; mengganti email tidak boleh mengambil password akun lain. Argumen `--password` tetap didukung sesuai kebutuhan; input interaktif lebih sesuai untuk menghindari password tertulis pada riwayat shell/argumen proses. Prompt kode verifikasi email tetap terpisah bila diminta server.
 
 Mode noninteraktif memakai pasangan `AVISO_EMAIL`/`AVISO_PASSWORD` dari environment atau file `env`, dengan input CLI eksplisit memiliki prioritas. Jangan menggabungkan password tersimpan untuk akun lain ketika email diganti. Input yang belum lengkap pada non-TTY menghasilkan error, bukan prompt yang menggantung.
 

@@ -19,6 +19,7 @@ from aviso import __version__
 from aviso.config import ensure_config, read_config
 from aviso.errors import AvsError
 from aviso.paths import RuntimePaths
+from aviso.stores.credentials import ensure_credentials
 from aviso.utils.files import check_regular, file_lock, private_dir, read_json, write_json
 
 
@@ -123,6 +124,7 @@ def install_self(paths: RuntimePaths, *, dry_run: bool = False,
         raise AvsError("Direktori binary tidak boleh berupa symlink.")
     read_config(paths)  # Invalid existing configuration must not be overwritten.
     ensure_config(paths)
+    ensure_credentials(paths)
     if initialize_user_agent is not None:
         result.update(initialize_user_agent())
     with file_lock(paths.data / ".lock"):

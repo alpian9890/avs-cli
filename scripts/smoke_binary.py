@@ -29,7 +29,7 @@ def main() -> int:
             return result.stdout
 
         run("--version")
-        for command in ("install", "uninstall", "login", "status", "usage", "useragent"):
+        for command in ("install", "uninstall", "login", "status", "usage", "useragent", "env"):
             run(command, "--help")
         run("install", "--bin-dir", str(bindir))
         installed = bindir / "avs"
@@ -41,6 +41,23 @@ def main() -> int:
             raise RuntimeError("Pemilik instalasi tidak sesuai pengguna efektif.")
         run("install", "--bin-dir", str(bindir), program=installed)
         before_local_commands = json.loads(run("usage", "--days", "2", "--json", program=installed))["totals"]["requests"]
+        env_status = json.loads(run("env", "--json", program=installed))
+        if env_status["ready"] or any(field["is_set"] for field in env_status["stored"].values()):
+            raise RuntimeError("Credential awal harus kosong.")
+        if set(env_status["stored"]) != {"AVISO_EMAIL", "AVISO_PASSWORD"}:
+            raise RuntimeError("Key default file env tidak lengkap.")
+        environment.update(AVISO_EMAIL="ci@example.invalid", AVISO_PASSWORD="ci-test-only-password")
+        try:
+            masked_output = run("env", "--json", program=installed)
+            masked = json.loads(masked_output)
+            if not masked["ready"] or any(field["is_set"] for field in masked["stored"].values()):
+                raise RuntimeError("Status credential environment tidak sesuai.")
+            for key in ("AVISO_EMAIL", "AVISO_PASSWORD"):
+                if environment[key] in masked_output or masked["effective"][key]["value"] != "********":
+                    raise RuntimeError("Command env tidak menyamarkan credential.")
+        finally:
+            environment.pop("AVISO_EMAIL", None)
+            environment.pop("AVISO_PASSWORD", None)
         run("useragent", "set", "avs-ci-smoke/1.0", program=installed)
         ua = json.loads(run("useragent", "--json", program=installed))
         if ua["user_agent"] != "avs-ci-smoke/1.0":

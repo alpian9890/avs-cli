@@ -58,7 +58,7 @@ class AuthTests(TemporaryUser):
         result = service.verify("fixture-code")
         self.assertEqual(result["account"]["id"], 1234567)
         self.assertFalse((self.paths.data / "pending-cookies.txt").exists())
-        self.assertNotIn("AVISO_PASSWORD", read_credentials(self.paths))
+        self.assertEqual(read_credentials(self.paths)["AVISO_PASSWORD"], "")
         _, metadata = SessionStore(self.paths).load(self.settings.user_agent)
         self.assertEqual(metadata["email_source"], "login")
         self.assertNotIn("fixture-code", "".join(p.read_text() for p in self.paths.data.glob("*.json")))

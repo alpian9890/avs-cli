@@ -4,7 +4,7 @@ Status: spesifikasi MVP dengan implementasi source awal dan pengujian offline te
 
 ## Keputusan utama
 
-MVP memiliki enam command: `install`, `uninstall`, `login`, `status`, `usage`, dan `useragent`. Transport menggunakan HTTP/1.1 persisten berbasis standard library. Semua request server melewati satu jalur client, menghasilkan event terukur, dan memakai satu presenter terminal milik CLI. Konfigurasi nonrahasia disimpan pada `$HOME/.aviso/config.toml`; kredensial dan state sesi tetap memiliki file terpisah.
+MVP memiliki tujuh command: `install`, `uninstall`, `login`, `status`, `env`, `usage`, dan `useragent`. `env` memeriksa status credential lokal dengan mask tetap tanpa membuat client HTTP; `login` hanya memunculkan prompt credential yang belum tersedia. Transport menggunakan HTTP/1.1 persisten berbasis standard library. Semua request server melewati satu jalur client, menghasilkan event terukur, dan memakai satu presenter terminal milik CLI. Konfigurasi nonrahasia disimpan pada `$HOME/.aviso/config.toml`; kredensial dan state sesi tetap memiliki file terpisah.
 
 Desain mengikuti perilaku yang diperiksa pada `/root/seofast-referer/src/seofast/`: DNS IPv4-first dengan cache 300 detik, pool koneksi `http.client`, TLS context bersama, gzip/deflate, spinner 100 ms, ambang warna 2/5 detik, dan laporan penggunaan harian WIB dengan retensi 30 hari. Reuse koneksi AVS diuji dengan server loopback; pemilihan family dan SNI diuji lewat mock terkontrol. Belum ada benchmark executable atau pengujian live kode AVS baru terhadap AVISO.
 

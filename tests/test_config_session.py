@@ -58,7 +58,7 @@ class ConfigSessionTests(TemporaryUser):
         self.assertEqual(read_credentials(self.paths)["AVISO_PASSWORD"], 'test"\\\n$()')
         self.assertEqual(credential_pair(self.paths, email="two@example.invalid", environment={}), ("two@example.invalid", None))
         save_credentials(self.paths, "two@example.invalid", None)
-        self.assertNotIn("AVISO_PASSWORD", read_credentials(self.paths))
+        self.assertEqual(read_credentials(self.paths)["AVISO_PASSWORD"], "")
 
     def test_invalid_credential_encoding_has_a_safe_error(self):
         atomic_write(self.paths.data / "env", b"\xffAVISO_PASSWORD=fixture-sensitive-value")

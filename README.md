@@ -1,7 +1,7 @@
 # avs-cli
 
-Client AVISO berbasis HTTPS, tanpa browser, dengan enam command:
-`install`, `uninstall`, `login`, `status`, `usage`, dan `useragent`.
+Client AVISO berbasis HTTPS, tanpa browser, dengan tujuh command:
+`install`, `uninstall`, `login`, `status`, `env`, `usage`, dan `useragent`.
 
 Source MVP dan pengujian offline tersedia. Binary belum dibangun pada workspace
 lokal. Kompilasi dan verifikasi binary hanya dilakukan di GitHub Actions.
@@ -51,8 +51,10 @@ sementara, tanpa akun AVISO. Tes mencakup self-copy outer binary, owner, konfigu
 dan uninstall dengan backup. Tidak ada langkah publikasi GitHub Release otomatis.
 
 Baseline builder adalah Ubuntu 24.04/glibc. Kompatibilitas distro lebih tua,
-Alpine/musl, atau Android/Termux memerlukan target/pengujian tersendiri. Status
-keberhasilan build pertama dan kompatibilitas hasil onefile tetap menunggu run CI.
+Alpine/musl, atau Android/Termux memerlukan target/pengujian tersendiri.
+[Build awal AMD64/ARM64](https://github.com/alpian9890/avs-cli/actions/runs/53246932579)
+telah lulus kompilasi, pemeriksaan ELF, dan smoke test onefile pada kedua runner.
+Setiap revisi binary tetap harus lulus workflow yang sama.
 
 ## Instalasi binary
 
@@ -95,10 +97,14 @@ avs status
 avs status --json
 ```
 
-Login bare pada terminal menampilkan prompt email dan password tersembunyi.
-Mode noninteraktif membaca pasangan `AVISO_EMAIL` dan `AVISO_PASSWORD` dari
-environment atau file privat `env`. Flag password didukung, tetapi nilainya dapat
-tercatat pada riwayat shell/argumen proses; prompt tidak menuliskannya di sana.
+`avs login` langsung memakai `AVISO_EMAIL` dan `AVISO_PASSWORD` yang sudah
+tersedia di environment Linux, termasuk pada terminal interaktif. Prioritasnya
+flag eksplisit, environment, lalu file privat `env`; password dari environment
+atau file hanya dipakai bila email sumber tersebut cocok dengan email terpilih.
+Jika belum lengkap, terminal hanya meminta field yang kosong; password prompt
+tetap tersembunyi. Mode noninteraktif menolak input tidak lengkap. Verifikasi
+email tetap diminta terpisah bila diwajibkan server. Flag password didukung,
+tetapi nilainya dapat tercatat pada riwayat shell/argumen proses.
 
 Jika AVISO meminta kode email, mode interaktif meminta kode tersebut. Mode
 noninteraktif menyimpan sesi pending dan keluar dengan code 4. Sediakan
@@ -118,6 +124,31 @@ dua file yang terputus keras akan ditolak saat dibaca jika tidak cocok.
 berasal dari email login yang terikat ke ID terverifikasi, dengan provenance
 `login`; endpoint profil JSON lengkap belum ditemukan dalam analisis awal.
 Tidak ada login ulang otomatis ketika sesi kedaluwarsa.
+
+## Status environment
+
+```bash
+avs env
+avs env --json
+```
+
+Command ini menampilkan status file `$HOME/.aviso/env` tanpa request server.
+Instalasi atau `avs env` membuat file privat berizin `0600` bila belum ada,
+dengan kedua key berikut bernilai kosong:
+
+```dotenv
+AVISO_EMAIL=""
+AVISO_PASSWORD=""
+```
+
+File lama yang belum memiliki salah satu key dilengkapi tanpa mengganti nilai
+yang sudah tersimpan. Nilai terisi selalu ditampilkan sebagai `********`,
+termasuk email; nilai kosong ditandai `kosong`. Output teks maupun JSON juga
+memperlihatkan status environment Linux, sumber credential yang akan dipakai
+login, dan kelengkapan pasangan tersebut. Mask tidak mengungkap panjang nilai.
+Nilai dari environment Linux tidak disalin oleh `avs env`. Setelah login
+terverifikasi, email disimpan; password hanya disimpan dengan `--save-password`,
+dan selain itu key `AVISO_PASSWORD` tetap ada dengan nilai kosong.
 
 ## Koneksi dan penggunaan data
 

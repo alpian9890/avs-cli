@@ -1,4 +1,4 @@
-"""The six public AVS commands."""
+"""Public AVS commands, prompts, and output."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from aviso.services.account import account_status
 from aviso.services.auth import AuthService
 from aviso.services.installation import install_self, resolve_executable, uninstall_self
 from aviso.services.useragent import refresh_default_version
-from aviso.stores.credentials import credential_pair
+from aviso.stores.credentials import KEYS, credential_pair, credential_status
 from aviso.stores.session import SessionStore
 from aviso.stores.usage import UsageStore
 from aviso.telemetry import UsageTracker
@@ -60,6 +60,8 @@ def build_parser() -> argparse.ArgumentParser:
     login.add_argument("--verify", action="store_true", help="lanjutkan verifikasi pending")
     status = sub.add_parser("status", help="tampilkan informasi akun dari sesi tersimpan")
     common(status)
+    env = sub.add_parser("env", help="lihat status credential file/environment dengan nilai tersamarkan")
+    common(env)
     usage = sub.add_parser("usage", help="penggunaan HTTP AVS hari ini, default WIB")
     common(usage)
     dates = usage.add_mutually_exclusive_group()
@@ -118,6 +120,8 @@ def _run(args, settings, client, store, progress, tracker) -> dict:
         return uninstall_self(paths, backup=backup, backup_path=args.backup_path, keep_data=args.keep_data)
     if args.command == "usage":
         return store.report(selected_date=args.date, days=args.days if args.days is not None else 1)
+    if args.command == "env":
+        return credential_status(paths)
     if args.command == "useragent":
         if args.latest and args.ua_action == "set":
             raise ConfigError("--latest tidak dapat digabung dengan set UA custom.")
@@ -151,12 +155,7 @@ def _run(args, settings, client, store, progress, tracker) -> dict:
             raise VerificationRequired("Set AVISO_2FA_CODE lalu jalankan avs login --verify.")
         return AuthService(settings, client).verify(code)
     email, password = credential_pair(paths, email=args.email, password=args.password)
-    bare = args.email is None and args.password is None
-    if interactive and bare:
-        entered = _prompt("Email" + (f" [{email}]" if email else "") + ": ").strip()
-        email = entered or email
-        password = _prompt("Password: ", secret=True)
-    elif interactive:
+    if interactive:
         if not email:
             email = _prompt("Email: ").strip()
         if not password:
@@ -211,6 +210,18 @@ def _print_result(command: str, result: dict) -> None:
             for name, values in sorted(day["by_command"].items()):
                 print(f"  {day['date']} {name}: IN {format_bytes(values['bytes_received'])}, OUT {format_bytes(values['bytes_sent'])}")
         print(f"Basis: estimasi HTTP AVS (body terkompresi + header)\nDir: {result['directory']}")
+    elif command == "env":
+        print(f"Env: {result['file']}")
+        for key in KEYS:
+            field = result["stored"][key]
+            value = field["value"] or '\"\"'
+            state = "diset" if field["is_set"] else "kosong"
+            print(f"{key}={value} [{state}]")
+        states = [f"{key}={'diset' if result['environment'][key]['is_set'] else 'kosong'}" for key in KEYS]
+        sources = [f"{key}={result['effective'][key]['source'] or '-'}" for key in KEYS]
+        print("Environment Linux: " + ", ".join(states))
+        print("Sumber login: " + ", ".join(sources))
+        print("Siap login: " + ("ya" if result["ready"] else "tidak"))
     elif command == "status":
         account = result["account"]
         for label, value in (("ID", account["id"]), ("Ник", account["nickname"]), ("Статус", account["rank"]),

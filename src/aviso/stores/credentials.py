@@ -8,7 +8,7 @@ import os
 from aviso.errors import ConfigError
 from aviso.utils.files import atomic_write, file_lock, read_private
 
-KEYS = {"AVISO_EMAIL", "AVISO_PASSWORD"}
+KEYS = ("AVISO_EMAIL", "AVISO_PASSWORD")
 
 
 def read_credentials(paths) -> dict[str, str]:
@@ -42,26 +42,69 @@ def read_credentials(paths) -> dict[str, str]:
     return result
 
 
+def _write_credentials(paths, values: dict[str, str]) -> None:
+    data = "# Data kredensial privat AVS; bukan script shell.\n"
+    data += "".join(f"{key}={json.dumps(values[key], ensure_ascii=True)}\n" for key in KEYS)
+    atomic_write(paths.data / "env", data.encode())
+
+
+def ensure_credentials(paths) -> dict[str, str]:
+    """Create empty defaults or complete legacy files without replacing values."""
+    with file_lock(paths.data / ".lock"):
+        stored = read_credentials(paths)
+        if any(key not in stored for key in KEYS):
+            stored = {key: stored.get(key, "") for key in KEYS}
+            _write_credentials(paths, stored)
+        return stored
+
+
 def save_credentials(paths, email: str, password: str | None) -> None:
     # Deliberately do not retain an old account's password after switching account.
-    values = {"AVISO_EMAIL": email}
-    if password is not None:
-        values["AVISO_PASSWORD"] = password
-    data = "# Data kredensial privat AVS; bukan script shell.\n"
-    data += "".join(f"{key}={json.dumps(value, ensure_ascii=True)}\n" for key, value in values.items())
+    values = {"AVISO_EMAIL": email, "AVISO_PASSWORD": password or ""}
     with file_lock(paths.data / ".lock"):
-        atomic_write(paths.data / "env", data.encode())
+        _write_credentials(paths, values)
+
+
+def _select_credentials(stored, environment, *, email=None, password=None):
+    if email is not None:
+        selected_email, email_source = email, "flag" if email else None
+    elif environment.get("AVISO_EMAIL"):
+        selected_email, email_source = environment["AVISO_EMAIL"], "environment"
+    else:
+        selected_email = stored.get("AVISO_EMAIL") or None
+        email_source = "file" if selected_email else None
+    selected_password, password_source = password, "flag" if password else None
+    if selected_password is None and selected_email:
+        for values, source in ((environment, "environment"), (stored, "file")):
+            if values.get("AVISO_EMAIL") == selected_email and values.get("AVISO_PASSWORD"):
+                selected_password, password_source = values["AVISO_PASSWORD"], source
+                break
+    return selected_email, selected_password, email_source, password_source
 
 
 def credential_pair(paths, *, email: str | None = None, password: str | None = None,
                     environment: dict | None = None) -> tuple[str | None, str | None]:
     env = os.environ if environment is None else environment
     stored = read_credentials(paths)
-    selected_email = email or env.get("AVISO_EMAIL") or stored.get("AVISO_EMAIL")
-    selected_password = password
-    if selected_password is None and selected_email:
-        if env.get("AVISO_EMAIL") == selected_email:
-            selected_password = env.get("AVISO_PASSWORD")
-        if selected_password is None and stored.get("AVISO_EMAIL") == selected_email:
-            selected_password = stored.get("AVISO_PASSWORD")
-    return selected_email, selected_password
+    return _select_credentials(stored, env, email=email, password=password)[:2]
+
+
+def credential_status(paths, *, environment: dict | None = None) -> dict:
+    """Return only fixed masks and presence/source information for public output."""
+    env = os.environ if environment is None else environment
+    stored = ensure_credentials(paths)
+    email, password, email_source, password_source = _select_credentials(stored, env)
+
+    def masked(value):
+        return {"is_set": bool(value), "value": "********" if value else ""}
+
+    return {
+        "file": str(paths.data / "env"),
+        "stored": {key: masked(stored[key]) for key in KEYS},
+        "environment": {key: masked(env.get(key)) for key in KEYS},
+        "effective": {
+            "AVISO_EMAIL": {**masked(email), "source": email_source},
+            "AVISO_PASSWORD": {**masked(password), "source": password_source},
+        },
+        "ready": bool(email and password),
+    }
