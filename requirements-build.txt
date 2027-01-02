@@ -1,0 +1,4 @@
+# Installed only on GitHub Actions build runners.
+Nuitka==4.5.2
+ordered-set==4.1.0
+zstandard==0.26.0

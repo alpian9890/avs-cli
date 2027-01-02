@@ -1,0 +1,26 @@
+# Checkpoint MVP avs-cli
+
+Dokumen ini mengurutkan pekerjaan dari analisis hingga rilis. Penyelesaian checkpoint berarti kriteria keluar yang tertulis telah dibuktikan, bukan hanya modulnya telah dibuat.
+
+| Checkpoint | Status saat ini | Hasil dan kriteria keluar |
+| --- | --- | --- |
+| C0 — Analisis HTTP | Selesai untuk ruang lingkup autentikasi/status awal | Login dan verifikasi email berhasil; sesi dapat dimuat proses baru; sumber ID, nickname, rank, dan saldo utama divalidasi. Pencarian JSON dibatasi secara eksplisit; sumber email login dan cabang yang belum diuji didokumentasikan. |
+| C1 — Desain MVP | Diperbarui | Python/Nuitka, enam command, TOML, sesi, transport, UI/usage, dan aturan build-only GitHub Actions tertulis. Source mengikuti struktur MVP yang diringkas pada arsitektur. |
+| C2 — Kerangka project | Tersedia; tes source lulus | Entry point `avs`/`python -m aviso`, help enam command, error/event, resolver owner/path, serta mode JSON tersedia. Preview instalasi root memverifikasi tujuan tanpa menulis ke sistem. |
+| C3a — Konfigurasi dan store akun | Tersedia; tes source lulus | Writer TOML mempertahankan nilai lain, prioritas UA dan input kontrol diuji. Default Pixel 8 Pro memakai Chrome Android Stable, mode auto, cache 24 jam, serta fallback berlabel; metadata Google memakai client/jar terpisah. Cookie aktif/pending, digest metadata, rollback kegagalan commit, izin privat, serta pemisahan password antar akun diuji. |
+| C3b — Transport persisten | Tersedia; tes terkontrol lulus | Server loopback membuktikan reuse koneksi, gzip, hitungan hop/retry, partial body, dan larangan replay POST. Resolver IPv4/fallback, SNI, dan kegagalan sertifikat diuji dengan mock. Validasi live transport kode baru dicatat terpisah dari unit test. |
+| C3c — Progress, usage, dan laporan | Tersedia; tes source lulus | Repaint tanpa newline, warna, footer tunggal, stdout JSON, laporan lokal tanpa network, flush idempoten, write gagal/file korup, pergantian hari WIB, dan penggabungan statistik lintas proses diuji. |
+| C4 — Login dan status | Tersedia; tes offline lulus, login live kode baru belum diuji | Alur login–pending–verifikasi, perlindungan sesi lama, UA/account mismatch, parser saldo utama/rank bertingkat, dan password opt-in diuji dengan respons sintetis. Kontrak HTTP berasal dari C0; kode baru tidak dinyatakan telah menyelesaikan login live hanya karena fixture lulus. |
+| C5 — Install, backup, uninstall | Tersedia; tes source lulus, smoke onefile menunggu C6 | Copy fixture, owner, idempotensi/upgrade, preservasi config, backup terverifikasi, backup gagal, symlink/tamper, serta keep-data diuji pada home/bin sementara. Penentuan outer executable hasil Nuitka diverifikasi oleh smoke test di Actions setelah build. |
+| C6 — Build dua arsitektur | Workflow tersedia; build belum dijalankan | Hanya GitHub Actions, native `ubuntu-24.04`/`ubuntu-24.04-arm`, menghasilkan satu executable per target. Script mempunyai guard lingkungan/arsitektur, dependency build dipin, Actions dipin commit, arsitektur ELF diperiksa, dan smoke install/uninstall terisolasi disiapkan. Keberhasilan build/artifact dan benchmark belum terbukti sebelum workflow benar-benar berjalan. |
+| C7 — Verifikasi rilis | Belum dimulai | Pemeriksaan rahasia dan file manifest build lulus; checksum dan panduan instalasi/backup tersedia. Smoke test login/status live hanya memakai akun yang diizinkan, dengan rahasia dipasok saat runtime. Tidak menjalankan tugas atau penarikan uang. |
+
+Dependensi urutan: C0 → C1 → C2 → C3a → C3b/C3c → C4/C5 → C6 → C7. Kontrak event dari C2 memungkinkan transport dan presenter dikembangkan terpisah, kemudian diverifikasi bersama. Runner tugas memerlukan checkpoint analisis baru setelah MVP ini.
+
+Spesifikasi tambahan: [koneksi, UI, usage, dan user-agent](network-ui-usage-design.md), beserta [contoh TOML](config.example.toml). Pengujian konfigurasi contoh pada tahap desain hanya memeriksa validitas artefak dokumen; belum membuktikan perilaku aplikasi yang belum dibuat.
+
+Validasi source terakhir: 57 tes offline lulus dengan Python 3.12.3 pada host ARM64; kedua file workflow juga lolos parsing YAML. Cakupan mencakup error aman serta profil default, versi Android/Stable tervalidasi, cache/fallback offline, prioritas custom, dan penerapan versi yang sama pada client serta service login. Tidak ada compiler, build binary lokal, push, dispatch workflow, publikasi rilis, atau pemasangan/uninstall sistem yang dijalankan. `cdx.sh` pengguna dipertahankan dan diabaikan oleh Git agar tidak ikut terpaket.
+
+Pemeriksaan live tambahan memakai cookie analisis lama dan satu GET melalui client baru. HTTPS berhasil menerima HTTP 200, tetapi halaman tidak memuat sesi akun aktif sehingga parser menolak status login. Tidak ada POST login/password/kode verifikasi. Pemeriksaan ini tidak membuktikan login live implementasi baru atau reuse koneksi live; reuse sudah dibuktikan pada server loopback.
+
+Revisi default UA diverifikasi lewat `useragent --latest --json` pada home sementara: satu GET metadata publik Google menghasilkan Android Stable `160.0.8195.60`, profil Pixel 8 Pro sesuai template, dan total estimasi HTTP 886 byte. Pembacaan `useragent --json` berikutnya memakai cache dengan UA yang sama tanpa request tambahan. Tidak ada cookie atau credential AVISO yang dipakai pada pemeriksaan metadata tersebut.

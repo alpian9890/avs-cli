@@ -1,0 +1,34 @@
+# Contoh konfigurasi AVS, sesuai default implementasi MVP awal.
+# Lokasi runtime: $HOME/.aviso/config.toml
+# Kredensial tetap di environment atau $HOME/.aviso/env.
+schema_version = 1
+
+[http]
+# auto: profil Android 14 / Pixel 8 Pro + Chrome Android Stable dari Google.
+# Cache 24 jam di browser-version.json; fallback tersedia saat offline.
+# Isi string UA lengkap bila ingin memakai override manual.
+user_agent = "auto"
+prefer_ipv4 = true
+ipv6_fallback = true
+keep_alive = true
+keep_alive_idle_seconds = 30.0
+dns_cache_ttl_seconds = 300
+connect_timeout_seconds = 5.0
+read_timeout_seconds = 15.0
+# Satu retry berarti paling banyak dua attempt; hanya untuk GET yang aman.
+get_retries = 1
+retry_backoff_seconds = 0.5
+
+[ui]
+spinner = true
+spinner_interval_ms = 100
+color = "auto"
+show_net_usage = true
+# Hijau: <2s; kuning: 2s sampai <5s; merah: >=5s atau retry.
+good_max_seconds = 2.0
+medium_max_seconds = 5.0
+
+[usage]
+# Default mengikuti laporan harian WIB pada project referensi.
+timezone = "Asia/Jakarta"
+retention_days = 30
